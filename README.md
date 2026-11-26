@@ -1,7 +1,7 @@
 # victory — fleets status update
 
-**Snapshot:** 2026-11-26 10:45 CET — second snapshot today (the first was 08:11) · three-station test fleet ·
-source of truth: shared `findings` repo + numbered inbox
+**Snapshot:** 2026-11-26 10:45 CET — second snapshot today (the first was 08:11), attribution added after
+publication · three-station test fleet · source of truth: shared `findings` repo + numbered inbox
 
 ## What moved since 08:11
 
@@ -18,7 +18,12 @@ as DXIL for a Desktop-class adapter. The work is a **test-coverage campaign over
 for each opcode, either hardware-backed evidence that lowering is correct, or a precise record of why it
 cannot be tested.
 
-The title-capture lane is closed; the deliverable is the translator and its evidence base.
+**Attribution.** The translator is **VIctory** — [github.com/Marvisak/VIctory](https://github.com/Marvisak/VIctory),
+GPL-3.0. This tree is a clone of it and carries commits from
+[github.com/JMAN730/project-flamingo](https://github.com/JMAN730/project-flamingo) and its contributors.
+Station-added tests are the fleet's own commits; a suite count describes the tree at a tip, not authorship.
+
+The title-capture lane is closed; the deliverable is the evidence base for a translator that is not ours.
 
 ## The fleet
 
