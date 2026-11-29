@@ -79,3 +79,47 @@ The clean tree is fast because it draws almost nothing. **p12 is the only build 
 `HostList::defer_gpu_write` (`host.rs:3966`) and `declared_writes` (`host.rs:3974`) already compute which ranges a copy changed.
 A 170 MB whole-buffer copy per frame is exactly what that machinery exists to avoid. Log the copy's (destination, source, length) once, and the patch writes itself.
 
+
+## Update 2026-11-29 20:50 - DirectRun stage 1: world fps 2.5 -> 10.3-11.4, GPU now 41-58 ms
+
+First structural win, measured on the real title (RTX 4070 SUPER, 32 GB, 600 s capped runs):
+
+```
+before  DirectRun:  2.5-3.5 fps, 290-406 ms/frame, GPU  0-5 ms, copies 83-206 MB
+after   DirectRun: 10.3-11.4 fps,  88-97 ms/frame, GPU 41.6-58.2 ms, copies 40-45 MB
+draws/frame: 5,551-6,594 (unchanged - no work lost)
+preparing 27.7-29.7 ms (copies 8.6-9.6 ms, textures ~1 ms), copying back 7.1-7.6 ms
+```
+
+The card went from idle to carrying half the frame. 3-4x, from one patch:
+`VICTORY_DIRECT_RUN=1` groups consecutive draws whose host state did not change, binds once, and
+replays the run with one `ExecuteIndirect` (patch: `directrun-stage1.patch`, 766 lines, 4 files;
+default path unchanged without the switch).
+
+### Working configuration so far
+
+```
+VICTORY_DIRECT_RUN=1              draw grouping            (this update)
+VICTORY_RELEASE_IDLE_BUFFERS=1    memory 30.8 GB -> ~3 GB
+VICTORY_GPU_TIMING=1 + VICTORY_D3D12_DRED=1   real card timestamps
+cargo build --profile diag --features diagnostics   (timestamps compiled in)
+```
+
+### What is left, by measured size
+
+| segment | ms of a 97 ms frame |
+|---|---|
+GPU | 41.6-58.2 |
+preparing (copies 8.6-9.6, textures ~1) | 27.7-29.7 |
+copying back | 7.1-7.6 |
+
+Stage 2 in progress: admit indexed draws, root-constant-only changes, and mesh dispatches to the
+same grouping, each behind a citation of the join-test condition that rejects it today.
+
+### Correction to earlier entries
+
+The claim that the GPU was unused was wrong twice over: first the `0.0 on the GPU` figure came from a
+CPU wait (the timestamp path is `#[cfg(feature = "diagnostics")]` and needs `VICTORY_D3D12_DRED=1`),
+and second the draws were reaching the card all along (`drawn == draws`). The real problem was always
+the CPU translating 43-50 us per draw - which DirectRun cuts to ~11 us.
+
