@@ -123,3 +123,37 @@ CPU wait (the timestamp path is `#[cfg(feature = "diagnostics")]` and needs `VIC
 and second the draws were reaching the card all along (`drawn == draws`). The real problem was always
 the CPU translating 43-50 us per draw - which DirectRun cuts to ~11 us.
 
+
+## Update 2026-11-29 21:40 - DirectRun stage 2: world 17.2-19.5 fps, 51-58 ms/frame
+
+```
+original build   2.5-3.5 fps, 290-406 ms/frame, dropped 19-80/frame
+stage 1         10.3-11.4 fps,  88-97 ms/frame
+stage 2         17.2-19.5 fps,  51-58 ms/frame, dropped 1-4/frame
+```
+
+About **7x** the original frame rate from two patches, with the draw volume unchanged (4.7-6.6k/frame).
+
+Stage 2 removed the three join-test rejections that stage 1 kept:
+
+- indexed draws: index changes are counted apart from other rebinds (`State.indexes`), so a run continues when the
+  `OTHERS` delta equals the index delta, and each record carries its own `IndexView`;
+- root-constant-only changes: records now carry per-record root arguments instead of inheriting the seed draw's;
+- mesh dispatches: they now seed and join runs; before, arriving through `title_call()` they **flushed every draw
+  run they came between** - which is why stage 1 left ~11 us/draw on the table.
+
+The counters show the mechanism: **21,104 groups asked per frame** and **4,876 indirect executions per frame**,
+against a handful of runs in stage 1.
+
+### Frame budget now
+
+preparing 42-50 ms of a 51-58 ms frame (copies 12.8-16.7 ms / 40-44 MB, textures 1.2-2.2 ms), copying back
+8.0-8.7 ms. **Preparing is now the largest measured slice** and the next target.
+
+### Open, honest items
+
+- `on the GPU` reads 0.0-0.7 ms again in these frames while fps is 19: the timestamp figure is unreliable at this
+  frame length and is not used to claim GPU time until it reads consistently;
+- descriptor-slot fix from the fork (`d7c2d8a`) is now nearly moot (`dropped 1`), so it drops in priority;
+- input replay from the fork (`1082df3`) is the next productivity win: unattended world runs.
+
