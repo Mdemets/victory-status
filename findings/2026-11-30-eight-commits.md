@@ -35,3 +35,33 @@ Fork tree `D:\victory-gta6` at `a493186` (previous batch: seven commits at `30f0
 ---
 
 Full evidence and prior measurements: https://github.com/Mdemets/victory-status (`findings/2026-11-29-world-render.md`), log at `%LOCALAPPDATA%\victory\logs\play-*.log`.
+
+## Update 2026-11-30 10:00 - the upstream fork (VIctory-NVIDIA @ 41adb55) measured against our tree
+
+The fork is 25 commits ahead, with nine performance commits aimed straight at our measured hot spots
+(`shadow-refresh-hotpath`, `single-pass-ask-once`, `fault-ask-spin-backoff`, `refused-ask`,
+`coalesce-written-page-parts`, `split-write-watch`, `parallel-small-host-copies`, `small-copy-zen2`,
+`diagnostics build compiles again`). Built from `upstream/main` in a separate worktree (6m04s) and run
+on the same dump, same machine:
+
+```
+upstream 41adb55   2.6-3.3 fps (up to 24 fps in bursts), 305-391 ms/frame
+                   dropped 1,006 / 1,568 / 2,475 draws per frame  <- visible artifacts
+                   private 24.6 GB -> 25.5 GB, climbing ~15 MB/s, RAM free 5.3 GB
+our tree           17.2-19.5 fps, 51-58 ms, ~3 GB flat, dropped 1-4
+```
+
+**Upstream loses on every axis on this title.** Its 24 fps comes with a third to a half of the draws
+dropped, which is what the artifacts are, and it carries the pre-fix memory behaviour because it does
+not have our `VICTORY_RELEASE_IDLE_BUFFERS` change: that single commit is the difference between 25 GB
+and ~3 GB, now proven in two independent trees.
+
+### Two findings that survive from the fork
+
+- their perf work targets the **watch/ask path**, not card residency - the same place our split line
+  pointed after `CARD_COVER` and `SHADOW_POLICY` both regressed (1.6-1.7 fps and 1.2-1.9 fps);
+- `41adb55` fixes the diagnostics build we had patched by hand.
+
+So the fork is a **source of ideas to evaluate one at a time**, not a base to adopt, and any comparison
+must first port the idle-buffer release or it measures a leak rather than a renderer.
+
