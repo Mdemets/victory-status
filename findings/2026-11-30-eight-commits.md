@@ -1,0 +1,37 @@
+Eight commits at `a493186`: DirectRun stages 2–3, per-frame copyback, shadow policy + card cover, and the two diagnostics
+
+Fork tree `D:\victory-gta6` at `a493186` (previous batch: seven commits at `30f06cb`; this batch adds one, commit 8). Measured on an i9-14900KF / 32 GB / RTX 4070 SUPER, Xbox Series package 1.0.2.1.
+
+## The eight commits
+
+| # | commit | what it does |
+|---|---|---|
+| 1 | `97e84d1` | DirectRun stage 2: indexed draws, per-record root constants, mesh dispatch runs (10 -> 19 fps) |
+| 2 | `ec64f22` | DirectRun stage 3: one staging region per run in one upload buffer per list |
+| 3 | `c9d3696` | copyback: land the frame union of declared shader writes once per frame (`VICTORY_COPYBACK_FRAME=1`) |
+| 4 | `e0829d1` | startup: log the effective switches and the adapter identity |
+| 5 | `0f7b66c` | shadow: buffer classification (UAV/once/read-only) and card coverage from the measured budget (`VICTORY_SHADOW_POLICY`, `VICTORY_CARD_COVER`); input tape hook restored |
+| 6 | `1498082` | shadow: promote a written bind by range instead of refusing on a lost ptr_eq race (unblocks `VICTORY_SHADOW_POLICY`) |
+| 7 | `30f06cb` | card cover: reserve-then-commit the ledger so concurrent allocators cannot overshoot the line |
+| 8 | `a493186` | **new in this batch** — frame line: print the SPLIT breakdown beside preparing (`VICTORY_PREP_SPLIT=1`) |
+
+## The two diagnostics in this batch
+
+**1. The startup switch line (`e0829d1`).** On every launch the host now logs `switches as this process saw them` — the effective value of every `VICTORY_*` switch, `<unset>` when the environment did not deliver it — beside the adapter identity (name, vendor, device), because `D3D12CreateDevice(None)` can silently land on the software adapter and never say so (`host.rs:976-995`).
+
+**2. The SPLIT breakdown (`a493186`).** With `VICTORY_PREP_SPLIT=1`, the frame line prints the submitting thread's split beside `preparing` (`host.rs:10044-10074`): asking the write watch, the title's bytes under flights' writes, the lists' steps (refreshes, copies and fills), snapshots, copies in the card's memory, sending the lists; ahead of those the submission lock, planning steps done on the card, waiting for flights, the heaps' records and the sweep, and waiting for the heaps' records at the end. Without the switch the line is unchanged.
+
+**Why they matter: they ended a night of silent switch failures.** Before the switch line, five experiments were lost to switches that never reached the child process — the run produced numbers and nothing said the flag had arrived as `<unset>`, so a null result looked like a measured negative. Now the log says it in the first seconds. And `preparing` used to be one opaque number (34.4 ms in one measured frame) that swallowed eleven different costs; the split names them, so the next patch aims at the part that actually owns the time instead of the guess that seemed plausible at midnight. Both diagnostics print on lines the A/B matrix (`C:\fleet\ab-matrix.ps1`) already parses — a configuration whose expected flag shows `<unset>` is skipped and said so in the table, never measured.
+
+## Known risks (unchanged from the previous package)
+
+- **find_uav race, `shadow.rs:5737-5740`.** The written-bind promotion path still has a lost-race window: if another thread's bind of the same buffer takes the copy between `find`'s answer and the tables lookup, the ask's entry is taken by range instead of by identity, and a buffer that vanished from the tables entirely logs a warning whose writes are lost. `1498082` turned the old refusal into a promotion, but the window remains — `VICTORY_SHADOW_POLICY=1` stays gated (the matrix refuses it without `-AllowUnsafePolicy`).
+- **card ledger, `shadow.rs:549-561`.** `card_room_for`'s reserve-then-commit ledger holds concurrent allocators to the measured budget line with a reservation counted in before the check and given back on refusal; the reservation is an atomic pair, not a lock, so a burst that all reserve and all fail shows on the frame line as refusals with rollbacks beside — conservative, but the per-copy accounting under a race is not yet airtight.
+
+## Not proven
+
+**Not proven: which switch carries which measured gain.** The eight commits landed together and the numbers (10 -> 19 fps at stage 2, ~3 GB private vs 30.8 GB, 40-45 MB copied per frame vs 83-206 MB) were taken tree-wide; per-switch attribution needs the A/B matrix runs, and the diagnostics above exist so those runs cannot silently lie.
+
+---
+
+Full evidence and prior measurements: https://github.com/Mdemets/victory-status (`findings/2026-11-29-world-render.md`), log at `%LOCALAPPDATA%\victory\logs\play-*.log`.
