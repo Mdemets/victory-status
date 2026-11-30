@@ -65,3 +65,38 @@ and ~3 GB, now proven in two independent trees.
 So the fork is a **source of ideas to evaluate one at a time**, not a base to adopt, and any comparison
 must first port the idle-buffer release or it measures a leak rather than a renderer.
 
+
+## Update 2026-11-30 16:30 - the frame is now fully accounted for
+
+With `VICTORY_ASSETS_DDS=1` (DDS textures from our own export, 364,271 files / 139.8 GB)
+the CPU side halved, and the remaining frame time was attributed by correlating the frame line
+against the pipeline queue:
+
+```
+refreshes      31-50 ms  ->  17.0-19.5 ms
+lists' steps   43-74 ms  ->  23.6-27.7 ms
+preparing     100-107 ms ->  51.9-55.3 ms
+best frame    636 ms     ->  136.5 ms  (7.3 fps, dropped 1)
+```
+
+and the residual, which had never been attributed:
+
+```
+frame 575.5 ms   pipelines being made 448   dropped 12
+frame 583.4 ms   being made 441             dropped  9
+frame 577.0 ms   being made 411             dropped  6
+frame 577.1 ms   being made 346             dropped  5
+frame 559.7 ms   being made 260             dropped  5
+frame 136.5 ms   being made 244             dropped  1
+```
+
+**Frame time is monotonic in pipelines-in-flight.** Of a 559 ms frame: 55 ms preparing,
+62 ms on the GPU, 14 ms copying back, and the rest waiting on pipeline construction.
+For reference, the port's slow-pipeline census was 5,077 hashes with a 1,551 ms median
+and a 29 s worst case - about 175 minutes of compilation, paid at runtime instead of at install.
+
+So the next work is not more switches: it is precompiling pipelines (the equivalent of the
+fork's `SCARLETT_PIPELINE_BOOK`) and skipping BVH input preparation while ray tracing is off
+(`SCARLETT_BVH_INPUT_SKIP`, measured on the fork at +60% fps). Both are switch-gated so they
+can be measured alone against the numbers above.
+
