@@ -100,3 +100,25 @@ fork's `SCARLETT_PIPELINE_BOOK`) and skipping BVH input preparation while ray tr
 (`SCARLETT_BVH_INPUT_SKIP`, measured on the fork at +60% fps). Both are switch-gated so they
 can be measured alone against the numbers above.
 
+
+## Update 2026-12-01 - the PS5 package is open
+
+The 201.64 GB PS5 package is a **debug-FIH image** (signature byte 0x05 = 0x00) with an all-zero
+passcode; it extracted cleanly with ProsperoPkgTool: **186/186 files, 580.6 GB, zero size mismatches**.
+18 RPF9 archives (levels_concat 202.5 GB, shaders 246 MB, textures 0.5 GB), 9 GB of ETPF texture
+pools under data/ttdb, and eboot.bin as a SELF with ELF64 x86-64 at 0x1a0.
+
+**Texture pools are readable now.** A PS5 pool is a bare `ETPF` container (version **624**, not the
+Xbox's RDS5/634): 912 records parse with our existing `parse_etpf_texture_record`, data begins at
+0xC000, and **912 x 32-byte asset hashes** follow the records - a named, hashed asset index, which
+is the identity map a baked-data store would need. `C:\fleet\etpf-ps5.diff` adds the path plus an
+`export-all` subcommand that writes DDS + `manifest.json`.
+
+**For reference, Rockstar's own PC budgets** (GTA V `settings.xml` + `gameconfig.xml`): 270 MB replay
+buffer, **1 GB** max streaming replay, 64 MB file store, TxdStore 38,900, DrawableStore 58,200.
+Our port holds **22-25 GB** of host mirrors of comparable data - three orders off the engine's intent,
+which makes residency a correctness issue rather than an optimisation.
+
+Still blocked: the RPF9 **TOC keys** (snapshot from openrage-cli is masked), so the 202 GB world and
+the 246 MB shader archive are not yet openable via the TOC; carving heuristics remain the fallback.
+
